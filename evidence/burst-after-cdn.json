@@ -1,0 +1,22 @@
+{
+  "url": "https://d3ruczg6530j6k.cloudfront.net/reports",
+  "method": "GET",
+  "start_utc": "2026-11-27T12:27:49+00:00",
+  "time_utc": "2026-11-27T12:27:53+00:00",
+  "total": 100,
+  "concurrency": 8,
+  "counts": {
+    "200": 100
+  },
+  "cache": {
+    "hit": 92,
+    "miss": 8
+  },
+  "p50_ms": 55.6,
+  "p95_ms": 1345.3,
+  "max_ms": 3923.2,
+  "p50_ok_ms": 55.6,
+  "wall_seconds": 3.93,
+  "requests_per_second": 25.5,
+  "label": "after-cdn"
+}

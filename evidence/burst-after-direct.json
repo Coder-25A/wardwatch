@@ -1,0 +1,21 @@
+{
+  "url": "https://y7ndi37hbc.execute-api.ap-southeast-2.amazonaws.com/prod/reports",
+  "method": "GET",
+  "start_utc": "2026-11-27T13:00:10+00:00",
+  "time_utc": "2026-11-27T13:00:33+00:00",
+  "total": 100,
+  "concurrency": 8,
+  "counts": {
+    "200": 100
+  },
+  "cache": {
+    "none": 100
+  },
+  "p50_ms": 1376.9,
+  "p95_ms": 3875.0,
+  "max_ms": 4174.2,
+  "p50_ok_ms": 1376.9,
+  "wall_seconds": 22.97,
+  "requests_per_second": 4.4,
+  "label": "after-direct"
+}

@@ -57,6 +57,19 @@ Resources:
     Type: AWS::Serverless::Api
     Properties:
       StageName: prod
+      # AFTER (part 1): throttling at API Gateway.
+      MethodSettings:
+        # Backstop for anyone who skips CloudFront and calls the API URL directly.
+        # Residents go through CloudFront, whose cache absorbs reads, so they never reach this.
+        - ResourcePath: "/*"
+          HttpMethod: "*"
+          ThrottlingRateLimit: 10
+          ThrottlingBurstLimit: 20
+        # Strict limit on new reports, to stop spam. "/~1reports" means "/reports".
+        - ResourcePath: "/~1reports"
+          HttpMethod: "POST"
+          ThrottlingRateLimit: 2
+          ThrottlingBurstLimit: 5
       EndpointConfiguration:
         Type: REGIONAL
       Cors:
@@ -130,6 +143,63 @@ Resources:
             Path: /reports
             Method: get
 
+  # -------------------------------------------------------------------------
+  # AFTER (part 2): CloudFront in front of the API.
+  # GET /reports is cached for 30 seconds at the edge, so a flood rush of
+  # residents is served from the cache instead of hitting Lambda + DynamoDB.
+  # POST is never cached; it passes through to API Gateway (strict limit above).
+  # Uses the default *.cloudfront.net certificate: no ACM, no custom domain,
+  # nothing created in us-east-1.
+  # -------------------------------------------------------------------------
+  ReportsCachePolicy:
+    Type: AWS::CloudFront::CachePolicy
+    Properties:
+      CachePolicyConfig:
+        Name: !Sub "${AWS::StackName}-reports-30s"
+        Comment: Cache GET /reports for 30 seconds, keyed on limit and next only
+        MinTTL: 0
+        DefaultTTL: 30          # used because the API sends no Cache-Control header
+        MaxTTL: 30
+        ParametersInCacheKeyAndForwardedToOrigin:
+          EnableAcceptEncodingGzip: true
+          EnableAcceptEncodingBrotli: true
+          QueryStringsConfig:
+            QueryStringBehavior: whitelist
+            QueryStrings:
+              - limit
+              - next
+          HeadersConfig:
+            HeaderBehavior: none
+          CookiesConfig:
+            CookieBehavior: none
+
+  WardWatchCdn:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: !Sub "WardWatch (${AWS::StackName}) - cached reads, protected API"
+        HttpVersion: http2and3
+        PriceClass: PriceClass_200      # includes edge locations in India
+        Origins:
+          - Id: wardwatch-api
+            DomainName: !Sub "${WardWatchApi}.execute-api.${AWS::Region}.amazonaws.com"
+            OriginPath: /prod
+            CustomOriginConfig:
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols:
+                - TLSv1.2
+        DefaultCacheBehavior:
+          TargetOriginId: wardwatch-api
+          ViewerProtocolPolicy: https-only
+          AllowedMethods: [GET, HEAD, OPTIONS, PUT, POST, PATCH, DELETE]
+          CachedMethods: [GET, HEAD]    # POST is never cached
+          Compress: true
+          CachePolicyId: !Ref ReportsCachePolicy
+          # Managed policy "AllViewerExceptHostHeader": forwards everything except
+          # the Host header, which API Gateway needs to be its own domain.
+          OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac
+
 Outputs:
   ApiUrl:
     Description: Base URL of the WardWatch API (add "reports" to the end)
@@ -140,3 +210,9 @@ Outputs:
   ReportsTableName:
     Description: DynamoDB table that stores reports
     Value: !Ref ReportsTable
+  CloudFrontReportsUrl:
+    Description: AFTER - public URL residents should use (cached GET, protected POST)
+    Value: !Sub "https://${WardWatchCdn.DomainName}/reports"
+  CloudFrontDistributionId:
+    Description: CloudFront distribution id
+    Value: !Ref WardWatchCdn

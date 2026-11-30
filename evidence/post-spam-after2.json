@@ -1,0 +1,23 @@
+{
+  "url": "https://d3ruczg6530j6k.cloudfront.net/reports",
+  "method": "POST",
+  "start_utc": "2026-11-27T12:48:28+00:00",
+  "time_utc": "2026-11-27T12:48:31+00:00",
+  "total": 30,
+  "concurrency": 8,
+  "counts": {
+    "201": 29,
+    "429": 1
+  },
+  "cache": {
+    "miss": 29,
+    "other": 1
+  },
+  "p50_ms": 380.1,
+  "p95_ms": 3138.7,
+  "max_ms": 3334.0,
+  "p50_ok_ms": 438.4,
+  "wall_seconds": 3.34,
+  "requests_per_second": 9.0,
+  "label": "post-spam-after2"
+}
