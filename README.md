@@ -66,9 +66,10 @@ So instead of a rate limit on the public list:
               Lambda --> DynamoDB
 ```
 
-* A flood rush of readers is served from the CloudFront cache: **no 429s for residents**
-  and about one Lambda run per 30 seconds per edge location instead of one per visit.
-* Spam on `POST /reports` is cut off by a strict API Gateway limit.
+* A rush of readers is served from the CloudFront cache: in my test **no 429s for residents**,
+  92 of 100 requests were cache hits and Lambda ran only 9 times instead of once per visit.
+* Spam on `POST /reports` is slowed by an API Gateway limit. This limit is approximate:
+  in a 60-request spam test only 8 got a 429. AWS WAF rate limiting is the stronger next step.
 * Trade-off: the public list can be **up to 30 seconds old** (the form shows your own new
   report immediately). Full details, measurements and other limitations: `FIX.md`.
 
@@ -94,11 +95,10 @@ scripts/burst_test.py  concurrent GET/POST burst test: status counts, p50/p95, C
 scripts/seed_reports.py  adds 4 sample reports
 scripts/count_lambda_runs.py  counts Lambda runs during a saved burst (CloudWatch)
 scripts/delete_test_reports.py  removes the "Burst test report" items after spam tests
-CHECKLIST.md           ordered remaining steps to submission
+scripts/cleanup_test_reports.py lists (or with --delete removes) leftover burst-test reports
 frontend/index.html    simple page to view and submit reports
 fix/template-after.yaml  the complete "after" template (CloudFront + throttling)
 evidence/              burst test results (safe to commit)
-GUIDE.md               step-by-step beginner guide (Windows PowerShell)
 FIX.md                 the "after" change, story, trade-offs and cost estimate
 ```
 
@@ -113,21 +113,40 @@ python -m pytest -v
 
 ## Deploy
 
-See **GUIDE.md**. Short version (with the Python 3.12 venv active): `sam build`, then
+With the Python 3.12 venv active: `sam build`, then
 `sam deploy --guided --region ap-southeast-2`.
 
-## Results (fill in after the review)
+## Results (measured)
 
-| Measure | Before | After |
-|---|---|---|
-| Residents' rush: 100 GETs, 8 at a time: 200 / 429 | | |
-| CloudFront cache Hit / Miss | n/a | |
-| List-Lambda runs for that rush (CloudWatch) | | |
-| p50 / p95 latency (ms) | | |
-| Spam: 30 POSTs, 8 at a time: 201 / 429 | | |
-| Raw API URL rush: 200 / 429 | | |
-| Review: findings on the public endpoint (status / risk) | | |
-| Review: maturity score | | |
+Demo video (2:21): https://www.youtube.com/watch?v=IYWTkTKwfCw
+
+Compare the code: [`before...after`](https://github.com/Coder-25A/wardwatch/compare/before...after)
+
+Review finding fixed: **F-01 (High): "No throttle or inspection on the public API"**, from the
+Agent Toolkit Well-Architected Review skill run in Cursor.
+
+Residents' rush: 100 `GET /reports`, 8 at a time (files in `evidence/`):
+
+| Run | 200 / 429 | Cache Hit / Miss | p50 | p95 | Total time |
+|---|---|---|---|---|---|
+| Before, raw API (`burst-before.json`) | 100 / 0 | n/a | 1279.0 ms | 4064.8 ms | 19.78 s |
+| After, CloudFront, saved run (`burst-after-cdn.json`) | 100 / 0 | 92 / 8 | 55.6 ms | 1345.3 ms | 3.93 s |
+| After, CloudFront, run shown in video | 100 / 0 | 92 / 8 | 215.6 ms | 3680.5 ms | 6.38 s |
+
+* List-Lambda runs during the saved after rush (CloudWatch): **9** for 100 requests.
+* Numbers vary from run to run; both after runs are much faster than before.
+
+Spam on `POST /reports`, 8 at a time:
+
+| Run | 201 / 429 |
+|---|---|
+| Before, 30 POSTs (`post-spam-before.json`) | 30 / 0 |
+| After, 30 POSTs right after deploy (`post-spam-after.json`) | 30 / 0 |
+| After, 30 POSTs (`post-spam-after2.json`) | 29 / 1 |
+| After, 60 POSTs (`post-spam-after3.json`) | 52 / 8 |
+
+API Gateway throttling is approximate, so the POST limit only partly blocks spam.
+AWS WAF rate-based rules would enforce it strictly, but WAF is not free.
 
 ## Clean up
 
